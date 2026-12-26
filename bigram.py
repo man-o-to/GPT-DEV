@@ -74,16 +74,16 @@ class Head(nn.Module):
     
     def forward(self, x):
         B,T,C = x.shape
-        k = self.key(x) # (B,T,C)
-        q = self.query(x)   # (B,T,C)
+        k = self.key(x) # (B,T,head_size)
+        q = self.query(x)   # (B,T,head_size)
         # compute "affinities"
-        wei = q @ k.transpose(-2,-1) * C**-0.5  # (B,T,C) @ (B,C,T) -> (B, T, T)
+        wei = q @ k.transpose(-2,-1) * k.shape[-1]**-0.5  # (B,T,head_size) @ (B,head_size,T) -> (B, T, T)
         wei = wei.masked_fill(self.tril[:T, :T] == 0, float('-inf')) # (B, T, T)
         wei = F.softmax(wei, dim=-1) # (B,T,T)
         wei = self.dropout(wei)
         # perform wei-ghted aggregation of the values
-        v = self.value(x) # (B,T,C)
-        out = wei @ v # (B,T,T) @ (B,T,C) -> (B, T, C)
+        v = self.value(x) # (B,T,head_size)
+        out = wei @ v # (B,T,T) @ (B,T,head_size) -> (B, T, head_size)
         return out
 
 class MultiHeadAttention(nn.Module):
@@ -206,4 +206,6 @@ for iter in range(max_iters):
 
 # generate from the model
 context = torch.zeros((1, 1), dtype=torch.long, device=device)
-print(decode(m.generate(context, max_new_tokens=500)[0].tolist()))
+model.eval() # turn off dropout while sampling
+with torch.no_grad():
+    print(decode(m.generate(context, max_new_tokens=500)[0].tolist()))
